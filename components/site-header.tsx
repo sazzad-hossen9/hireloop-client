@@ -8,7 +8,6 @@ import { Menu, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { authClient, useSession } from "@/lib/auth-client"
-import { signOut } from "better-auth/api"
 
 /**
  * Site navbar following the HireLoop Figma design:

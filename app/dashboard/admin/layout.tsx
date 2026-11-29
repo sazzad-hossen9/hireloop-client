@@ -7,7 +7,7 @@ const AdminDashboardPage = async ({
   children: React.ReactNode
 }) => {
   await requireRole("admin")
-  return <div></div>
+  return <>{children}</>
 }
 
 export default AdminDashboardPage

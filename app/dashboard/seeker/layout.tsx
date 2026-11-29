@@ -6,8 +6,8 @@ const SeekerDashboardPage = async ({
 }: {
   children: React.ReactNode
 }) => {
-  await requireRole("recruiter")
-  return <div></div>
+  await requireRole("seeker")
+  return <>{children}</>
 }
 
 export default SeekerDashboardPage

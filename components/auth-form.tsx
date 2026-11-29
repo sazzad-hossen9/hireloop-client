@@ -17,11 +17,11 @@ const TABS: Array<{ mode: AuthMode; label: string; href: string }> = [
   { mode: "signup", label: "Sign Up", href: "/sign-up" },
 ]
 
-// Values must match the `role` additional field in lib/auth.ts
+// Roles a visitor may pick at sign-up. Admin is assigned later from User
+// Management so nobody can grant themselves elevated access.
 const ROLES = [
   { value: "seeker", label: "Job Seeker" },
   { value: "recruiter", label: "Recruiter" },
-  { value: "admin", label: "Admin" },
 ] as const
 
 type Role = (typeof ROLES)[number]["value"]
@@ -38,7 +38,14 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const [error, setError] = React.useState<string | null>(null)
 
   const searchParams = useSearchParams()
-  const redirectTo = searchParams.get("redirectTo")??"/"
+  const requestedRedirect = searchParams.get("redirectTo")
+  // Only allow same-origin paths so `redirectTo` cannot become an open redirect.
+  const redirectTo =
+    requestedRedirect && requestedRedirect.startsWith("/")
+      ? !requestedRedirect.startsWith("//")
+        ? requestedRedirect
+        : "/"
+      : "/"
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(event.currentTarget))
@@ -57,7 +64,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           setError(error.message ?? "Unable to sign in. Please try again.")
           return
         }
-        router.push("/")
+        router.push(redirectTo)
       } else {
         const { error } = await authClient.signUp.email({
           name: data.fullName as string,
@@ -173,7 +180,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         {!isSignIn && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="role">I am a</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {ROLES.map((role, index) => (
                 <label
                   key={role.value}
@@ -191,6 +198,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                 </label>
               ))}
             </div>
+            <p className="text-[12px] text-muted-foreground">
+              Admin access is assigned by an existing administrator.
+            </p>
           </div>
         )}
 

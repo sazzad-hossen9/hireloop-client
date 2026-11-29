@@ -1,7 +1,9 @@
+"use server"
 import type {
   ApplicationStatus,
   JobApplication,
 } from "@/lib/applications/types"
+import { authFetch } from "../core/server"
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5000"
 
@@ -43,10 +45,8 @@ export async function getApplications(
   if (filters.search) {
     params.set("search", filters.search)
   }
-
-  const res = await fetch(`${BASE_URL}/applications?${params.toString()}`, {
-    cache: "no-store",
-  })
+  const api = `${BASE_URL}/applications?${params.toString()}`
+  const res = await authFetch(api)
 
   if (!res.ok) return []
 

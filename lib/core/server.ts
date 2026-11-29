@@ -21,7 +21,15 @@ export const getToken = async () => {
   return session.session.token
 }
 
-export const authFetch = () => {}
+export const authFetch = async (api: string) => {
+  const token = await getToken()
+  const res = await fetch(api, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  })
+  return res
+}
 
 export const requireRole = async (role: string) => {
   const session = await getSession()

@@ -7,7 +7,7 @@ const RecruiterDashboardLayout = async ({
   children: React.ReactNode
 }) => {
   await requireRole("recruiter")
-  return <div></div>
+  return <>{children}</>
 }
 
 export default RecruiterDashboardLayout
