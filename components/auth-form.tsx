@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { UserRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -36,6 +37,36 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   const router = useRouter()
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  const [avatarFile, setAvatarFile] = React.useState<File | null>(null)
+  const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null)
+  const avatarPreviewUrl = React.useRef<string | null>(null)
+
+  // The selected image is only previewed locally. Uploading it and saving the
+  // returned URL on the user is left for the upload implementation.
+  const handleAvatarChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null
+
+    setAvatarFile(file)
+
+    if (avatarPreviewUrl.current) {
+      URL.revokeObjectURL(avatarPreviewUrl.current)
+      avatarPreviewUrl.current = null
+    }
+
+    if (file) {
+      avatarPreviewUrl.current = URL.createObjectURL(file)
+    }
+
+    setAvatarPreview(avatarPreviewUrl.current)
+  }
+
+  React.useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl.current) {
+        URL.revokeObjectURL(avatarPreviewUrl.current)
+      }
+    }
+  }, [])
 
   const searchParams = useSearchParams()
   const requestedRedirect = searchParams.get("redirectTo")
@@ -142,6 +173,41 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </div>
         )}
 
+        {!isSignIn && (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="avatar">Profile Photo</Label>
+            <div className="flex items-center gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input bg-[#0c0c0f]">
+                {avatarPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarPreview}
+                    alt="Selected profile preview"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <UserRound
+                    className="size-5 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+
+              <Input
+                id="avatar"
+                name="avatar"
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarChange}
+                className="cursor-pointer file:cursor-pointer"
+              />
+            </div>
+            <p className="text-[12px] text-muted-foreground">
+              {avatarFile ? avatarFile.name : "JPG, PNG or WEBP."}
+            </p>
+          </div>
+        )}
+
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">Email Address</Label>
           <Input
@@ -198,9 +264,6 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                 </label>
               ))}
             </div>
-            <p className="text-[12px] text-muted-foreground">
-              Admin access is assigned by an existing administrator.
-            </p>
           </div>
         )}
 

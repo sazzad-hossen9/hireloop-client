@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Menu, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { UserAvatar } from "@/components/user-avatar"
 import { cn } from "@/lib/utils"
 import { authClient, useSession } from "@/lib/auth-client"
 
@@ -91,7 +92,13 @@ export function SiteHeader() {
           <div className="flex items-center gap-4">
             {session?.user ? (
               <>
-                <span>{session?.user?.name}</span>
+                <div className="flex items-center gap-2">
+                  <UserAvatar
+                    image={session.user.image}
+                    name={session.user.name}
+                  />
+                  <span>{session.user.name}</span>
+                </div>
 
                 <Button
                   onClick={handleSignOut}
@@ -114,19 +121,29 @@ export function SiteHeader() {
           </div>
         </nav>
 
-        {/* Mobile: hamburger + dropdown menu */}
+        {/* Mobile: avatar + hamburger + dropdown menu */}
         <div className="relative md:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-expanded={open}
-            aria-controls="site-mobile-nav"
-            aria-label={open ? "Close menu" : "Open menu"}
-            onClick={() => setOpen((value) => !value)}
-            className="size-11 rounded-lg border bg-card text-foreground hover:bg-card/80 hover:text-foreground"
-          >
-            {open ? <X /> : <Menu />}
-          </Button>
+          <div className="flex items-center gap-2">
+            {session?.user && (
+              <UserAvatar
+                image={session.user.image}
+                name={session.user.name}
+                className="size-9"
+              />
+            )}
+
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-expanded={open}
+              aria-controls="site-mobile-nav"
+              aria-label={open ? "Close menu" : "Open menu"}
+              onClick={() => setOpen((value) => !value)}
+              className="size-11 rounded-lg border bg-card text-foreground hover:bg-card/80 hover:text-foreground"
+            >
+              {open ? <X /> : <Menu />}
+            </Button>
+          </div>
 
           {open && (
             <div
