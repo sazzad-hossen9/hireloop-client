@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { UserRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -30,11 +30,17 @@ const ROLES = [
 
 type Role = (typeof ROLES)[number]["value"]
 
-export function AuthForm({ mode }: { mode: AuthMode }) {
+export function AuthForm({
+  mode,
+  redirectTo: requestedRedirect,
+}: {
+  mode: AuthMode
+  /** Sanitised by the page from `?redirectTo=`; defaults to the home page. */
+  redirectTo?: string
+}) {
   const isSignIn = mode === "signin"
 
   const router = useRouter()
-  const searchParams = useSearchParams()
 
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
@@ -44,9 +50,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
   const avatarPreviewUrl = React.useRef<string | null>(null)
 
-  // Safely handle redirect URL.
-  const requestedRedirect = searchParams.get("redirectTo")
-
+  // Only allow same-origin paths so `redirectTo` cannot become an open redirect.
   const redirectTo =
     requestedRedirect &&
     requestedRedirect.startsWith("/") &&

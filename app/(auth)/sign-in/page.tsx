@@ -6,6 +6,17 @@ export const metadata: Metadata = {
   title: "Sign In — HireLoop",
 }
 
-export default function SignInPage() {
-  return <AuthForm mode="signin" />
+type SignInPageProps = {
+  searchParams: Promise<{ redirectTo?: string | string[] }>
+}
+
+export default async function SignInPage({ searchParams }: SignInPageProps) {
+  const { redirectTo } = await searchParams
+
+  return (
+    <AuthForm
+      mode="signin"
+      redirectTo={Array.isArray(redirectTo) ? redirectTo[0] : redirectTo}
+    />
+  )
 }
