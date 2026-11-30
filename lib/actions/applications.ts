@@ -1,7 +1,9 @@
+"use server"
 import type {
   ApplicationStatus,
   NewJobApplication,
 } from "@/lib/applications/types"
+import { protectedMutation } from "../core/server"
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5000"
 
@@ -21,19 +23,14 @@ export type CreateApplicationResult = {
 export async function createApplication(
   data: NewJobApplication
 ): Promise<CreateApplicationResult> {
-  const res = await fetch(`${BASE_URL}/applications`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(data),
-  })
+  const api = `${BASE_URL}/applications`
+  const res = await protectedMutation(api, "POST", data)
 
   return res.json()
 }
 
 /** Backwards-compatible default used by the job details page. */
-export default createApplication
+// export default createApplication
 
 export type UpdateApplicationStatusResult = {
   updated?: boolean
