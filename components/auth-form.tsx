@@ -13,13 +13,16 @@ import { authClient } from "@/lib/auth-client"
 
 type AuthMode = "signin" | "signup"
 
-const TABS: Array<{ mode: AuthMode; label: string; href: string }> = [
+const TABS: Array<{
+  mode: AuthMode
+  label: string
+  href: string
+}> = [
   { mode: "signin", label: "Sign In", href: "/sign-in" },
   { mode: "signup", label: "Sign Up", href: "/sign-up" },
 ]
 
-// Roles a visitor may pick at sign-up. Admin is assigned later from User
-// Management so nobody can grant themselves elevated access.
+// Admin role is not available during public signup.
 const ROLES = [
   { value: "seeker", label: "Job Seeker" },
   { value: "recruiter", label: "Recruiter" },
@@ -27,39 +30,72 @@ const ROLES = [
 
 type Role = (typeof ROLES)[number]["value"]
 
-/**
- * Shared auth form for the Sign In / Sign Up pages.
- * The tab row toggles between the two pages (URL-based), and the submit
- * handler currently only collects the form data — API integration comes later.
- */
 export function AuthForm({ mode }: { mode: AuthMode }) {
   const isSignIn = mode === "signin"
+
   const router = useRouter()
+  const searchParams = useSearchParams()
+
   const [pending, setPending] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null)
+
   const avatarPreviewUrl = React.useRef<string | null>(null)
 
-  // The selected image is only previewed locally. Uploading it and saving the
-  // returned URL on the user is left for the upload implementation.
+  // Safely handle redirect URL.
+  const requestedRedirect = searchParams.get("redirectTo")
+
+  const redirectTo =
+    requestedRedirect &&
+    requestedRedirect.startsWith("/") &&
+    !requestedRedirect.startsWith("//")
+      ? requestedRedirect
+      : "/"
+
+  // Handle profile photo selection.
   const handleAvatarChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null
 
+    setError(null)
+
+    if (!file) {
+      setAvatarFile(null)
+      setAvatarPreview(null)
+      return
+    }
+
+    // Only allow image files.
+    if (!file.type.startsWith("image/")) {
+      setError("Please select a valid image file.")
+      event.target.value = ""
+      return
+    }
+
+    // Maximum image size: 5 MB.
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image size must be less than 5 MB.")
+      event.target.value = ""
+      return
+    }
+
     setAvatarFile(file)
 
+    // Remove previous preview URL.
     if (avatarPreviewUrl.current) {
       URL.revokeObjectURL(avatarPreviewUrl.current)
       avatarPreviewUrl.current = null
     }
 
-    if (file) {
-      avatarPreviewUrl.current = URL.createObjectURL(file)
-    }
+    // Create new preview URL.
+    const previewUrl = URL.createObjectURL(file)
 
-    setAvatarPreview(avatarPreviewUrl.current)
+    avatarPreviewUrl.current = previewUrl
+    setAvatarPreview(previewUrl)
   }
 
+  // Clean up preview URL when component unmounts.
   React.useEffect(() => {
     return () => {
       if (avatarPreviewUrl.current) {
@@ -68,18 +104,48 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
     }
   }, [])
 
-  const searchParams = useSearchParams()
-  const requestedRedirect = searchParams.get("redirectTo")
-  // Only allow same-origin paths so `redirectTo` cannot become an open redirect.
-  const redirectTo =
-    requestedRedirect && requestedRedirect.startsWith("/")
-      ? !requestedRedirect.startsWith("//")
-        ? requestedRedirect
-        : "/"
-      : "/"
+  // Upload image to ImgBB.
+  async function uploadImage(file: File): Promise<string> {
+    const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY
+
+    if (!apiKey) {
+      throw new Error("ImgBB API key is missing.")
+    }
+
+    const formData = new FormData()
+    formData.append("image", file)
+
+    const response = await fetch(
+      `https://api.imgbb.com/1/upload?key=${apiKey}`,
+      {
+        method: "POST",
+        body: formData,
+      }
+    )
+
+    if (!response.ok) {
+      throw new Error("Image upload failed. Please try again.")
+    }
+
+    const result = await response.json()
+
+    if (!result.success || !result.data?.url) {
+      throw new Error(
+        result.error?.message ?? "Unable to upload profile photo."
+      )
+    }
+
+    return result.data.url
+  }
+
+  // Handle Sign In and Sign Up.
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = Object.fromEntries(new FormData(event.currentTarget))
+
+    if (pending) return
+
+    const formData = new FormData(event.currentTarget)
+    const data = Object.fromEntries(formData)
 
     setError(null)
     setPending(true)
@@ -91,27 +157,45 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           password: data.password as string,
           callbackURL: redirectTo,
         })
+
         if (error) {
           setError(error.message ?? "Unable to sign in. Please try again.")
           return
         }
+
         router.push(redirectTo)
       } else {
+        let avatarUrl: string | undefined
+
+        // Upload profile photo only if selected.
+        if (avatarFile) {
+          avatarUrl = await uploadImage(avatarFile)
+        }
+
         const { error } = await authClient.signUp.email({
           name: data.fullName as string,
           email: data.email as string,
           password: data.password as string,
           role: data.role as Role,
+          image: avatarUrl,
           callbackURL: "/",
         })
+
         if (error) {
           setError(
             error.message ?? "Unable to create account. Please try again."
           )
           return
         }
+
         router.push("/")
       }
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again."
+      )
     } finally {
       setPending(false)
     }
@@ -119,7 +203,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
   return (
     <div className="w-full max-w-md rounded-[12px] border bg-[#141418] p-6 shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
-      {/* Toggle between Sign In / Sign Up */}
+      {/* Sign In / Sign Up tabs */}
       <div
         role="tablist"
         aria-label="Authentication"
@@ -143,10 +227,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         ))}
       </div>
 
+      {/* Heading */}
       <div className="mb-6 flex flex-col gap-1 text-center">
         <h1 className="font-heading text-2xl font-semibold text-foreground">
           {isSignIn ? "Welcome back" : "Create your account"}
         </h1>
+
         <p className="text-sm text-muted-foreground">
           {isSignIn
             ? "Sign in to continue your job hunt."
@@ -154,14 +240,12 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         </p>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col gap-4"
-        noValidate={false}
-      >
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {/* Full Name */}
         {!isSignIn && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="fullName">Full Name</Label>
+
             <Input
               id="fullName"
               name="fullName"
@@ -173,9 +257,11 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </div>
         )}
 
+        {/* Profile Photo */}
         {!isSignIn && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="avatar">Profile Photo</Label>
+
             <div className="flex items-center gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-input bg-[#0c0c0f]">
                 {avatarPreview ? (
@@ -197,19 +283,22 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                 id="avatar"
                 name="avatar"
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 onChange={handleAvatarChange}
                 className="cursor-pointer file:cursor-pointer"
               />
             </div>
+
             <p className="text-[12px] text-muted-foreground">
-              {avatarFile ? avatarFile.name : "JPG, PNG or WEBP."}
+              {avatarFile ? avatarFile.name : "JPG, PNG or WEBP. Maximum 5 MB."}
             </p>
           </div>
         )}
 
+        {/* Email */}
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">Email Address</Label>
+
           <Input
             id="email"
             name="email"
@@ -220,8 +309,10 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           />
         </div>
 
+        {/* Password */}
         <div className="flex flex-col gap-2">
           <Label htmlFor="password">Password</Label>
+
           <Input
             id="password"
             name="password"
@@ -231,21 +322,24 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
             minLength={8}
             required
           />
+
           {isSignIn && (
             <div className="flex justify-end">
-              <a
-                href="#"
+              <Link
+                href="/forgot-password"
                 className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
               >
                 Forgot password?
-              </a>
+              </Link>
             </div>
           )}
         </div>
 
+        {/* Role selection */}
         {!isSignIn && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="role">I am a</Label>
+
             <div className="grid grid-cols-2 gap-2">
               {ROLES.map((role, index) => (
                 <label
@@ -260,6 +354,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
                     defaultChecked={index === 0}
                     className="sr-only"
                   />
+
                   {role.label}
                 </label>
               ))}
@@ -267,6 +362,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </div>
         )}
 
+        {/* Error message */}
         {error && (
           <p
             role="alert"
@@ -276,6 +372,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           </p>
         )}
 
+        {/* Submit button */}
         <Button
           type="submit"
           disabled={pending}
@@ -291,6 +388,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         </Button>
       </form>
 
+      {/* Footer */}
       <p className="mt-6 text-center text-sm text-muted-foreground">
         {isSignIn ? (
           <>
