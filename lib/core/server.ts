@@ -24,8 +24,9 @@ export const getToken = async () => {
 export const authFetch = async (api: string) => {
   const token = await getToken()
   const res = await fetch(api, {
+    cache: "no-store",
     headers: {
-      Authorization: `Bearer ${token}`,
+      authorization: `Bearer ${token}`,
     },
   })
   return res
